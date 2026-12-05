@@ -94,18 +94,9 @@ th:last-child{z-index:7}
 #xv .pend{color:var(--bad);font-weight:600}
 #xv .sum td{background:#eef3ff !important;font-weight:700}
 .xh-o{background:#f59e0b !important}.xh-r{background:#16a34a !important}.xh-p{background:#b91c1c !important}
-#login{position:fixed;inset:0;background:var(--bg);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
-#login form{background:#fff;padding:24px;border-radius:14px;border:1px solid var(--line);display:grid;gap:10px;width:100%;max-width:340px}
-#login input{padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
 </style>
 </head>
 <body>
-<div id="login" style="display:none"><form id="loginForm">
-  <h2 style="margin:0">📦 PO Manager</h2>
-  <input id="lEmail" type="email" placeholder="Email" required>
-  <input id="lPass" type="password" placeholder="Password" required>
-  <button class="btn pri">Login</button>
-</form></div>
 
 <div class="top">
   <h1>📦 PO Manager</h1>
@@ -124,6 +115,14 @@ th:last-child{z-index:7}
   <select id="fVendor"></select>
   <button class="chip" id="cNoPO"></button>
   <button class="chip" id="cBal"></button>
+  <details id="hideBox" style="position:relative">
+    <summary class="chip" id="hideSum" style="list-style:none">Hide: kuch nahi ▾</summary>
+    <div style="position:absolute;top:110%;left:0;z-index:30;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:6px;min-width:170px">
+      <label style="display:flex;gap:8px;padding:7px 10px;cursor:pointer"><input type="checkbox" id="hDone" style="flex:none;min-width:0">DONE hide karo</label>
+      <label style="display:flex;gap:8px;padding:7px 10px;cursor:pointer"><input type="checkbox" id="hCancel" style="flex:none;min-width:0">CANCEL hide karo</label>
+      <button type="button" class="btn sm" id="cAll" style="width:100%;margin-top:4px">All dikhao</button>
+    </div>
+  </details>
   <span id="count" class="mut"></span>
 </div>
 
@@ -222,91 +221,22 @@ th:last-child{z-index:7}
     </div>
     <div class="mf">
       <button class="btn" id="mCancel">Cancel</button>
-      <button class="btn pri" id="mSave">💾 Save to Sheet</button>
+      <button class="btn pri" id="mSave">💾 Save karo</button>
     </div>
   </div>
 </div>
 
+<div class="ov" id="login" style="z-index:60;background:var(--bg)">
+  <form class="modal" id="lf" style="max-width:360px;padding:22px;margin-top:10vh">
+    <h2 style="margin-top:0">📦 PO Manager Login</h2>
+    <div class="fld"><label>Email</label><input id="le" type="email" required autocomplete="username"></div>
+    <div class="fld" style="margin:12px 0"><label>Password</label><input id="lp" type="password" required autocomplete="current-password"></div>
+    <button class="btn pri" style="width:100%">Login</button>
+  </form>
+</div>
+
 <div id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-// Supabase > Project Settings > API Keys se. Sirf publishable key; secret / service_role key KABHI nahi.
-window.SUPABASE_URL = 'https://mjpykdnwgkxacpafkmct.supabase.co';
-window.SUPABASE_KEY = 'sb_publishable_aBpmJIhzUUMlxoTv8MKWuw_DFYgpL0N';
-</script>
-<script>
-/* Code.gs ki jagah: wahi functions (getData, saveRow, removeRow, fillAutoCols), ab Supabase par */
-var sb = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
-
-var COLS = { reqBy: 'req_by', reqItems: 'req_items', po: 'po', cat: 'cat', vendor: 'vendor', tQty: 't_qty', rQty: 'r_qty',
-  short: 'short_close', bal: 'bal', amt: 'amt', status: 'status', recvDate: 'recv_date', recvItems: 'recv_items',
-  balItems: 'bal_items', price: 'price' };
-var NUMS = ['tQty', 'rQty', 'short', 'amt'];
-
-function ok(res) { if (res.error) throw new Error(res.error.message); return res.data; }
-function fmtTs(s) {
-  var p = {};
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-    .formatToParts(new Date(s)).forEach(function (x) { p[x.type] = x.value; });
-  return p.day + '/' + p.month + '/' + p.year + ' ' + p.hour + ':' + p.minute + ':' + p.second;
-}
-function toObj(d) {
-  var o = { row: d.id, ts: fmtTs(d.ts), ver: d.updated_at };
-  Object.keys(COLS).forEach(function (k) { var v = d[COLS[k]]; o[k] = v == null ? '' : v; });
-  if (o.bal !== '' && !isNaN(Number(o.bal))) o.bal = Number(o.bal);
-  if (o.recvDate) o.recvDate = o.recvDate.split('-').reverse().join('/');
-  return o;
-}
-function toDb(o) {
-  var d = {};
-  Object.keys(COLS).forEach(function (k) {
-    var v = o[k] === '' || o[k] == null ? null : o[k];
-    if (v !== null && NUMS.indexOf(k) >= 0) {
-      v = Number(v); if (isNaN(v)) throw new Error(k + ' mai sirf number likho');
-    }
-    d[COLS[k]] = v;
-  });
-  return d;
-}
-async function fetchAll(table) {
-  var all = [], size = 1000;
-  for (var from = 0; ; from += size) {
-    var part = ok(await sb.from(table).select('*').order('id').range(from, from + size - 1));
-    all = all.concat(part);
-    if (part.length < size) return all;
-  }
-}
-
-var API = {
-  async getData() {
-    var rows = (await fetchAll('po_orders')).map(toObj);
-    var items = [], vendors = [], si = {}, sv = {};
-    (await fetchAll('po_item_master')).forEach(function (r) {
-      var n = String(r.item || '').replace(/\s+/g, ' ').trim(), v = String(r.vendor || '').replace(/\s+/g, ' ').trim();
-      if (n && !si[n.toUpperCase()]) { si[n.toUpperCase()] = 1; var c = catFor(n); items.push({ name: n, cat: c, unit: c === 'BOX' ? 'BOX' : 'KGS' }); }
-      if (v && !sv[v.toUpperCase()]) { sv[v.toUpperCase()] = 1; vendors.push(v); }
-    });
-    return { rows: rows, items: items, vendors: vendors.sort() };
-  },
-  async saveRow(o) {
-    if (!o.row) return toObj(ok(await sb.from('po_orders').insert(toDb(o)).select().single()));
-    var data = ok(await sb.from('po_orders').update(toDb(o)).eq('id', o.row).eq('updated_at', o.ver).select());
-    if (!data.length) throw new Error('Ye row kisi ne badal di ya delete kar di. Refresh karke dobara edit karo.');
-    return toObj(data[0]);
-  },
-  async removeRow(id) {
-    if (!ok(await sb.from('po_orders').delete().eq('id', id).select()).length) throw new Error('Row nahi mili. Refresh karo.');
-    return true;
-  },
-  async fillAutoCols(list) {
-    var n = 0;
-    for (var u of list) n += ok(await sb.from('po_orders').update({ amt: Number(u.l) }).eq('id', u.row).is('amt', null).select()).length;
-    return n;
-  }
-};
-</script>
 <script>
 var ROWS = [], ITEMS = [], VENDORS = [], MASTER = {}, editing = null, saving = false, LIMIT = 100;
 var STATUSES = ['DONE', 'HOLD', 'CANCEL', 'PYMT. PENDING', 'RCD.PARTIALLY'];
@@ -506,7 +436,7 @@ function closeEditor() {
 function collect() {
   return {
     row: editing ? editing.row : 0,
-    ver: editing ? editing.ver : '',
+    tsKey: editing ? editing.ts : '',
     reqBy: $('f-reqBy').value.trim(),
     reqItems: serialize('req', lines.req),
     po: $('f-po').value.trim(),
@@ -530,25 +460,95 @@ function save() {
   var o = collect();
   if (!o.reqBy && !o.po && !o.reqItems) { toast('Kuch to bharo (naam / PO / items)', true); return; }
   saving = true; $('mSave').disabled = true; $('mSave').textContent = 'Saving...';
-  API.saveRow(o)
-    .then(function (r) {
-      saving = false; $('mSave').disabled = false; $('mSave').textContent = '💾 Save to Sheet';
-      var i = ROWS.findIndex(function (x) { return x.row === r.row; });
-      if (i >= 0) ROWS[i] = r; else ROWS.push(r);
-      var isNew = !editing; closeEditor(); render(); if (isNew) scrollToLatest(); toast('Sheet mai save ho gaya ✓');
-    })
-    .catch(function (e) {
-      saving = false; $('mSave').disabled = false; $('mSave').textContent = '💾 Save to Sheet';
-      toast(e.message || String(e), true);
-    });
+  saveRow(o).then(function (r) {
+    saving = false; $('mSave').disabled = false; $('mSave').textContent = '💾 Save karo';
+    var i = ROWS.findIndex(function (x) { return x.row === r.row; });
+    if (i >= 0) ROWS[i] = r; else ROWS.push(r);
+    var isNew = !editing; closeEditor(); fillLists(); render(); if (isNew) scrollToLatest(); toast('Supabase mai save ho gaya ✓');
+  }).catch(function (e) {
+    saving = false; $('mSave').disabled = false; $('mSave').textContent = '💾 Save karo';
+    toast(e.message || String(e), true);
+  });
 }
 
-function del(row) {
-  var r = ROWS.find(function (x) { return x.row === row; }); if (!r) return;
-  if (!confirm('Row ' + r.row + ' (' + (r.po || r.reqBy || 'entry') + ') delete karni hai?\nYe sheet se bhi hamesha ke liye hat jayegi.')) return;
-  API.removeRow(r.row)
-    .then(function () { toast('Delete ho gaya'); load(true); })
-    .catch(function (e) { toast(e.message || String(e), true); load(true); });
+/* ---------- Supabase ---------- */
+var SB = 'https://mjpykdnwgkxacpafkmct.supabase.co', KEY = 'sb_publishable_aBpmJIhzUUMlxoTv8MKWuw_DFYgpL0N';
+var TABLE = '/rest/v1/po%20web', SES = null;
+try { SES = JSON.parse(localStorage.getItem('po_ses')); } catch (e) {}
+function setSes(d) {
+  SES = d ? { a: d.access_token, r: d.refresh_token, exp: Date.now() + (d.expires_in - 60) * 1000 } : null;
+  try { localStorage.setItem('po_ses', JSON.stringify(SES)); } catch (e) {}
+}
+function showLogin() { $('login').classList.add('show'); }
+async function http(path, opt) {
+  var res = await fetch(SB + path, opt), t = await res.text(), d = t ? JSON.parse(t) : null;
+  if (!res.ok) { var e = new Error((d && (d.message || d.msg || d.error_description)) || ('Error ' + res.status)); e.status = res.status; throw e; }
+  return d;
+}
+function auth(type, body) {
+  return http('/auth/v1/token?grant_type=' + type, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(setSes);
+}
+var refreshing = null;
+async function api(path, method, body) {
+  if (!SES) { showLogin(); throw new Error('Pehle login karo'); }
+  if (Date.now() > SES.exp) {
+    refreshing = refreshing || auth('refresh_token', { refresh_token: SES.r }).finally(function () { refreshing = null; });
+    try { await refreshing; } catch (e) { if (e.status) { setSes(null); showLogin(); } throw e; }
+  }
+  return http(path, { method: method || 'GET', headers: { apikey: KEY, Authorization: 'Bearer ' + SES.a, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: body ? JSON.stringify(body) : undefined });
+}
+async function all(path) {
+  var out = [], p;
+  do { p = await api(path + '&limit=1000&offset=' + out.length); out = out.concat(p); } while (p.length === 1000);
+  return out;
+}
+var COLS = { ts: 'Timestamp', reqBy: 'Purchase Req By', reqItems: 'Purchase Req Items', po: 'Po Number Tally', cat: 'Description', vendor: 'Vendor Name', tQty: 'T Qty', rQty: 'Recd Qty', short: 'Short Close', bal: 'Balance', amt: 'T Amt', status: 'Status', recvDate: 'Material Received', recvItems: 'Received Item with Name', balItems: 'Balance Item & Qty Auto', price: 'Price' };
+var NUMS = ['tQty', 'rQty', 'amt'];
+function fromDb(d) {
+  var r = { row: d.id };
+  for (var k in COLS) r[k] = d[COLS[k]] == null ? '' : d[COLS[k]];
+  ['tQty', 'rQty', 'amt', 'short', 'bal'].forEach(function (k) { if (r[k] !== '' && !isNaN(Number(r[k]))) r[k] = Number(r[k]); });
+  return r;
+}
+function toDb(o) {
+  var d = {};
+  for (var k in COLS) {
+    if (k === 'ts' || !(k in o)) continue;
+    var v = o[k];
+    if (NUMS.indexOf(k) >= 0) v = toNum(v);
+    if (k === 'recvDate' && /^\d{4}-/.test(v)) v = v.split('-').reverse().join('/');
+    d[COLS[k]] = v === '' ? null : v;
+  }
+  return d;
+}
+function nowStamp() {
+  var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+async function getData() {
+  var rows = (await all(TABLE + '?select=*&order=id')).map(fromDb);
+  var inv = await all('/rest/v1/ims_inventory?select=item_name,unit&order=id');
+  var names = {}, vendors = {};
+  inv.forEach(function (i) { names[normItem(i.item_name)] = i.unit; });
+  rows.forEach(function (r) {
+    if (r.vendor) vendors[r.vendor] = 1;
+    parseLines(r.reqItems).forEach(function (l) { if (!(l.item in names)) names[l.item] = null; });
+  });
+  MASTER = {};
+  var items = Object.keys(names).sort().map(function (n) { var c = catFor(n); return { name: n, cat: c, unit: names[n] || (c === 'BOX' ? 'BOX' : 'KGS') }; });
+  return { rows: rows, items: items, vendors: Object.keys(vendors).sort() };
+}
+async function saveRow(o) {
+  var body = toDb(o);
+  if (!o.row) body.Timestamp = nowStamp();
+  var d = await api(TABLE + (o.row ? '?id=eq.' + o.row : ''), o.row ? 'PATCH' : 'POST', body);
+  if (!d.length) throw new Error('Save nahi hua (permission check karo)');
+  return fromDb(d[0]);
+}
+async function fillAmt(list) {
+  var n = 0;
+  for (var x of list) n += (await api(TABLE + '?id=eq.' + x.row + '&T%20Amt=is.null', 'PATCH', { 'T Amt': x.l })).length;
+  return n;
 }
 
 /* ---------- table ---------- */
@@ -587,7 +587,13 @@ function splitItems(v) {
 function render() {
   var q = $('q').value.trim().toLowerCase(), st = $('fStatus').value, vn = $('fVendor').value;
   var onNoPO = $('cNoPO').classList.contains('on'), onBal = $('cBal').classList.contains('on');
+  var hideDone = $('hDone').checked, hideCancel = $('hCancel').checked;
+  var hidden = [hideDone ? 'DONE' : '', hideCancel ? 'CANCEL' : ''].filter(Boolean);
+  $('hideSum').textContent = 'Hide: ' + (hidden.join(', ') || 'kuch nahi') + ' ▾';
+  $('hideSum').classList.toggle('on', hidden.length > 0);
   var list = ROWS.filter(function (r) {
+    if (hideDone && stKey(r.status) === 'DONE') return false;
+    if (hideCancel && stKey(r.status) === 'CANCEL') return false;
     if (st === '__blank') { if (r.status) return false; } else if (st && r.status !== st) return false;
     if (vn && r.vendor !== vn) return false;
     if (onNoPO && !isNoPO(r)) return false;
@@ -603,7 +609,7 @@ function render() {
   $('cBal').textContent = 'Balance baki (' + ROWS.filter(isBal).length + ')';
   $('count').textContent = list.length + ' / ' + ROWS.length + ' rows';
   var nf = ROWS.filter(needFill).length;
-  $('btnSync').style.display = nf ? '' : 'none'; $('btnSync').textContent = '⬇ Sheet mai bharo (' + nf + ')';
+  $('btnSync').style.display = nf ? '' : 'none'; $('btnSync').textContent = '⬇ Database mai bharo (' + nf + ')';
 
   var shown = list.slice(-LIMIT);
   var N = function (v) { return '<td class="r">' + fmtN(v) + '</td>'; };
@@ -626,7 +632,7 @@ function render() {
       I(rowP(r)) +
       '<td><div class="items p">' + esc(r.price) + '</div></td>' +
       '<td class="nw"><button class="btn sm" data-edit="' + r.row + '">✎ Edit</button> ' +
-      '<button class="btn sm danger" data-del="' + r.row + '">🗑</button></td>' +
+      '</td>' +
       '</tr>';
   }).join('');
   $('empty').style.display = list.length ? 'none' : 'block';
@@ -639,7 +645,7 @@ function fillLists() {
   var uniq = function (k) {
     var m = {}; ROWS.forEach(function (r) { if (r[k]) m[r[k]] = 1; }); return Object.keys(m).sort();
   };
-  var vendors = VENDORS, reqs = uniq('reqBy');   // vendors ITEM tab (Column B) se
+  var vendors = VENDORS, reqs = uniq('reqBy');   // vendors purane data se
   $('vendorList').innerHTML = vendors.map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
   $('reqList').innerHTML = reqs.map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
   $('itemsList').innerHTML = ITEMS.map(function (i) { return '<option value="' + esc(i.name) + '">'; }).join('');
@@ -653,15 +659,13 @@ function fillLists() {
 
 function load(silent) {
   if (!silent) $('count').textContent = 'Load ho raha hai...';
-  API.getData()
-    .then(function (d) {
-      ROWS = d.rows; ITEMS = d.items || []; VENDORS = d.vendors || []; MASTER = {};
-      ITEMS.forEach(function (i) { MASTER[i.name] = i; });
-      var first = !load.done; load.done = true;
-      fillLists(); render(); if (first) scrollToLatest();
-      $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    })
-    .catch(function (e) { toast('Load error: ' + (e.message || e), true); });
+  getData().then(function (d) {
+    ROWS = d.rows; ITEMS = d.items; VENDORS = d.vendors; MASTER = {};
+    ITEMS.forEach(function (i) { MASTER[i.name] = i; });
+    var first = !load.done; load.done = true;
+    fillLists(); render(); if (first) scrollToLatest();
+    $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  }).catch(function (e) { toast('Load error: ' + (e.message || e), true); });
 }
 
 /* ---------- events ---------- */
@@ -672,10 +676,9 @@ $('btnSync').onclick = function () {
     return { row: r.row, tsKey: r.ts, l: rowAmt(r) };
   });
   if (!list.length) return;
-  if (!confirm(list.length + ' rows mai khali T Amt (K) sheet mai bhar dun?\n(CANCEL / HOLD rows chhod di jayengi)')) return;
+  if (!confirm(list.length + ' rows mai khali T Amt (K) database mai bhar dun?\n(CANCEL / HOLD rows chhod di jayengi)')) return;
   var b = this; b.disabled = true;
-  API.fillAutoCols(list)
-    .then(function (n) { b.disabled = false; toast(n + ' rows sheet mai bhar di ✓'); load(true); })
+  fillAmt(list).then(function (n) { b.disabled = false; toast(n + ' rows database mai bhar di ✓'); load(true); })
     .catch(function (e) { b.disabled = false; toast(e.message || String(e), true); });
 };
 $('mClose').onclick = $('mCancel').onclick = closeEditor;
@@ -700,10 +703,19 @@ $('q').addEventListener('input', function () { LIMIT = 100; render(); });
 $('fStatus').onchange = $('fVendor').onchange = function () { LIMIT = 100; render(); };
 $('cNoPO').onclick = function () { this.classList.toggle('on'); LIMIT = 100; render(); };
 $('cBal').onclick = function () { this.classList.toggle('on'); LIMIT = 100; render(); };
+$('hDone').onchange = $('hCancel').onchange = function () {
+  var st = $('fStatus').value;
+  if (($('hDone').checked && st === 'DONE') || ($('hCancel').checked && st === 'CANCEL')) $('fStatus').value = '';
+  LIMIT = 100; render(); scrollToLatest();
+};
+$('cAll').onclick = function () {
+  $('hDone').checked = $('hCancel').checked = false; ['cNoPO', 'cBal'].forEach(function (i) { $(i).classList.remove('on'); });
+  $('q').value = $('fStatus').value = $('fVendor').value = ''; $('hideBox').open = false; LIMIT = 100; render(); scrollToLatest();
+};
+document.addEventListener('click', function (e) { if (!$('hideBox').contains(e.target)) $('hideBox').open = false; });
 $('tb').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
   if (b.dataset.edit) openEditor(ROWS.find(function (r) { return r.row === Number(b.dataset.edit); }));
-  if (b.dataset.del) del(Number(b.dataset.del));
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('ov').classList.contains('show')) closeEditor(); });
 
@@ -806,21 +818,16 @@ $('xClear').onclick = function () { $('xVendor').value = ''; $('xStatus').value 
 ['xPo', 'xItem'].forEach(function (id) { $(id).addEventListener('input', xRender); });
 
 // har 60 sec mai apne aap refresh
-setInterval(function () { if ($('login').style.display === 'none' && !$('ov').classList.contains('show') && !$('xv').classList.contains('show') && !saving) load(true); }, 60000);
+setInterval(function () { if (SES && !$('ov').classList.contains('show') && !$('xv').classList.contains('show') && !saving) load(true); }, 60000);
 
-/* ---------- login ---------- */
-function showApp(session) {
-  $('login').style.display = session ? 'none' : 'flex';
-  if (session) load();
-}
-$('loginForm').onsubmit = async function (e) {
+$('lf').onsubmit = function (e) {
   e.preventDefault();
-  var res = await sb.auth.signInWithPassword({ email: $('lEmail').value.trim(), password: $('lPass').value });
-  if (res.error) return toast(res.error.message, true);
-  showApp(res.data.session);
+  auth('password', { email: $('le').value.trim(), password: $('lp').value })
+    .then(function () { $('lp').value = ''; $('login').classList.remove('show'); load(); })
+    .catch(function (x) { toast('Login fail: ' + x.message, true); });
 };
-$('btnOut').onclick = async function () { await sb.auth.signOut(); location.reload(); };
-sb.auth.getSession().then(function (r) { showApp(r.data.session); });
+$('btnOut').onclick = function () { setSes(null); location.reload(); };
+if (SES) load(); else showLogin();
 </script>
 </body>
 </html>
