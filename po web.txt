@@ -473,7 +473,7 @@ function save() {
 
 /* ---------- Supabase ---------- */
 var SB = 'https://mjpykdnwgkxacpafkmct.supabase.co', KEY = 'sb_publishable_aBpmJIhzUUMlxoTv8MKWuw_DFYgpL0N';
-var TABLE = '/rest/v1/po%20web', SES = null;
+var TABLE = '/rest/v1/poweb', SES = null;
 try { SES = JSON.parse(localStorage.getItem('po_ses')); } catch (e) {}
 function setSes(d) {
   SES = d ? { a: d.access_token, r: d.refresh_token, exp: Date.now() + (d.expires_in - 60) * 1000 } : null;
